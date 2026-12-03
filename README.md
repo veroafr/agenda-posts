@@ -1,53 +1,22 @@
-# Plan Social
-PWA personal en español para organizar publicaciones. React, Vite, Tailwind, Supabase y Claude Sonnet 5.5.
+# Parrilla semanal — publicación sin terminal
 
-## 1. Supabase
-1. Crea un proyecto en https://supabase.com/dashboard.
-2. En SQL Editor, ejecuta una sola vez `supabase/schema.sql`. Crea posts, marca, RLS, trigger y bucket privado contenidos (50 MiB por archivo). Las rutas de almacenamiento empiezan con el UUID del usuario. No hagas público el bucket.
-3. En Authentication > Users crea tu usuario con correo y contraseña segura (confirma el correo al crearlo). Desactiva el registro público en Authentication > Providers / configuración de Auth (Allow new users to sign up). No hay registro en la interfaz.
-4. En Connect / API Keys copia la Project URL y la clave pública legacy anon (no service_role). Copia `.env.example` a `.env.local` y completa los valores. Si tu proyecto utiliza dominio personalizado, configura también VITE_STORAGE_URL según el endpoint TUS de tu proyecto. Para proyectos estándar usa https://<project-ref>.storage.supabase.co.
-5. Revisa que el límite global de Storage permita 50 MiB. Si deseas más, cambia el límite del bucket, del plan y la constante LIMIT en src/main.jsx y los mensajes de interfaz. Las cargas usan TUS con progreso. Los videos MOV con códecs no soportados por el navegador pueden guardarse pero no previsualizarse ni analizarse; conviértelos a MP4 H.264 si es necesario.
+## 1. GitHub
+Descomprime el ZIP. En github.com, inicia sesión con tu cuenta, crea un repositorio privado (o abre el existente). En el repositorio elige Add file > Upload files. Arrastra los archivos y las carpetas **dentro** de parrilla-semanal (no la carpeta exterior). Deben quedar package.json, index.html, vite.config.js, public y src en la raíz. Confirma con Commit changes. Si estás reemplazando una versión anterior, es más sencillo crear un repositorio nuevo; evita mezclar archivos de versiones distintas. No subas claves ni archivos .env. Si Windows oculta .gitignore, usa la opción Create new file de GitHub para crearlo con el contenido del ZIP.
 
-## 2. IA (Anthropic)
-Obtén una clave en https://console.anthropic.com/ y habilita facturación. Nunca la pongas en .env.local ni en una variable VITE_. Desde la raíz del proyecto, con Node instalado:
+## 2. Cloudflare Pages
+En dash.cloudflare.com, entra a Workers & Pages, Create application, Pages, conecta GitHub y selecciona el repositorio. Elige la rama main. Framework preset: React (Vite), si aparece; build command: `npm run build` (lo ejecuta Cloudflare, no tú); build output directory: `dist`; root directory: vacío o raíz. Añade las variables de entorno antes de publicar:
+- VITE_SUPABASE_URL: URL del proyecto existente.
+- VITE_SUPABASE_ANON_KEY: clave pública anon o publishable de ese proyecto.
+Obtén ambos valores del panel Supabase, opción Connect o Settings > API Keys. No uses service_role ni claves secretas. Pulsa Save and Deploy. Si agregas variables posteriormente, inicia un nuevo despliegue para que Vite las incorpore.
 
-```sh
-npx supabase login
-npx supabase link --project-ref TU_PROJECT_REF
-npx supabase secrets set ANTHROPIC_API_KEY=TU_CLAVE
-npx supabase functions deploy descripcion --no-verify-jwt
-```
-La opción --no-verify-jwt permite que la función valide el token por sí misma usando auth.getUser(); no elimina la comprobación de usuario. La función obtiene el perfil de marca desde la base de datos con RLS y no usa service_role. Alternativamente guarda el secreto desde Edge Functions > Secrets en el dashboard. El secreto SUPABASE_ANON_KEY y SUPABASE_URL están disponibles en el entorno estándar de Edge Functions. No compartas la clave ni la dejes en el historial de la terminal; usa el dashboard si prefieres. Claude recibe el primer archivo visual convertido a JPEG, o el fotograma inicial del primer video, no todos los archivos del carrusel. Si no adjuntas archivos, usa el contexto. El streaming se lee como SSE. Detener cancela la lectura y petición del navegador; no garantiza que Anthropic deje de facturar tokens ya generados.
+## 3. Supabase
+No se requiere ejecutar SQL ni cambiar tablas, bucket o función. Se usa tu configuración existente: posts, marca (hashtags), contenidos (privado) y descripcion (prompt, imagen, mime). Inicia sesión con el usuario existente. La Edge Function debe aceptar solicitudes del dominio Pages (CORS), verificar la sesión y responder con {texto} o {error}. La clave de Anthropic permanece en Supabase.
 
-## 3. Ejecutar en tu equipo
-Node 22 LTS recomendado. Desde la raíz:
+## 4. Celular
+Abre la URL HTTPS de Pages. En Chrome Android: menú > Instalar aplicación / Añadir a pantalla de inicio. En Safari iPhone: Compartir > Añadir a pantalla de inicio. La app necesita Internet; no conserva piezas privadas en una caché offline.
 
-```sh
-npm install
-npm run dev
-```
-Abre la URL que indique Vite (normalmente http://localhost:5173). Inicia sesión. Configura Mi marca antes de generar textos. Para producción:
+## 5. Descargas
+El botón Descargar intenta copiar el texto inmediatamente y prepara los archivos. Pulsa Compartir / guardar en galería si aparece, o descarga cada archivo. El segundo toque permite que el navegador autorice la Web Share API; el destino disponible depende del sistema operativo. Los MOV reciben extensión .mp4, pero no se recodifican: cambiar la extensión no convierte el contenedor. Si la red social requiere un MP4 real, exporta el video como MP4 desde el editor original. Algunos videos MOV tampoco pueden generar miniatura en determinados navegadores.
 
-```sh
-npm run build
-npm run preview
-```
-
-## 4. Publicar en Vercel
-Sube el proyecto a un repositorio privado de GitHub (sin .env.local ni claves privadas). En https://vercel.com/new importa el repositorio, elige Vite, comando npm run build, carpeta dist. Agrega VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY y VITE_STORAGE_URL en Environment Variables. Despliega. También puedes usar Netlify con los mismos valores. Configura Site URL en Supabase Authentication > URL Configuration con tu URL HTTPS final.
-
-## 5. Instalar en celular
-Android: abre la URL HTTPS en Chrome, menú > Instalar aplicación / Agregar a pantalla de inicio. iPhone: Safari > Compartir > Agregar a inicio. La PWA tiene manifest, iconos y service worker; los datos privados y archivos no se guardan en la caché del service worker. Se requiere conexión para consultar Supabase, generar textos o descargar piezas. Las vistas previas pueden usar caché temporal del navegador.
-
-## 6. Flujo de publicación
-Programa un post, elige archivos y escribe el contexto. Genera o edita la descripción, guarda. El día elegido toca Descargar: intenta copiar el texto inmediatamente y prepara los archivos renombrados. En la hoja siguiente usa Compartir / guardar en galería si el dispositivo admite compartir archivos, o descarga cada uno. El destino Galería/Fotos depende del sistema; la web no puede escribir directamente en él. Cierra la hoja para liberar los archivos de memoria. Marca como publicado manualmente. La app no publica automáticamente en redes.
-
-## 7. Comprobaciones antes de usar en producción
-- Inicia sesión y verifica que no sea posible registrar usuarios externos.
-- Crea dos usuarios temporalmente para comprobar que uno no puede leer, editar, firmar o borrar los datos del otro; elimina el usuario de prueba al finalizar.
-- Crea un post con foto y otro con MP4; comprueba carga, progreso, reproducción, IA, otra versión, detener, edición, descarga, cambio de estado y eliminación.
-- Prueba en Android y iOS reales, incluyendo compartir archivos, copia al portapapeles y modo oscuro.
-- Storage y Postgres son servicios separados; si se interrumpe una operación de borrado o edición, pueden quedar archivos huérfanos o referencias faltantes. Revisa el bucket en caso de error. El indicador suma los tamaños registrados, no la facturación real de Storage ni objetos huérfanos. La interfaz prepara los archivos de una publicación en memoria, por lo que carruseles grandes pueden agotar memoria en móviles.
-- Controla uso y facturación de Anthropic y Supabase. No se incluyen cuotas propias de IA ni backups automáticos.
-
-El perfil de marca es único por usuario, tal como se solicitó. No incluye gestión de varias marcas ni sincronización con redes sociales.
+## 6. Prueba inicial
+Entra, guarda el perfil de marca, crea un post de prueba con un JPG, genera descripción, guarda, recarga, descarga, cambia estado y elimina el post. Repite desde el celular y con un video. Si no puedes generar texto, revisa la función existente y CORS; si no puedes guardar, revisa que la sesión y las políticas existentes permitan el acceso a tus propias filas y a la carpeta de tu usuario. La eliminación en la base y Storage no es una transacción única: ante un fallo parcial se informa si quedaron archivos sin borrar. Los archivos se suben solo al guardar y se intenta limpiar las subidas si falla el guardado.

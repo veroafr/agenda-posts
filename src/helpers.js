@@ -1,0 +1,13 @@
+import {supabase} from './supabase';
+export const bucket=()=>supabase.storage.from('contenidos');
+export const dateKey=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+export const fromKey=k=>new Date(k+'T12:00:00');
+export const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+export const monday=d=>addDays(d,-((d.getDay()+6)%7));
+export const ext=n=>n.split('.').pop().toLowerCase();
+export const video=a=>a.mime?.startsWith('video/')||['mov','mp4'].includes(ext(a.nombre));
+export const mimeFor=n=>({jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif',mp4:'video/mp4',mov:'video/quicktime'})[ext(n)];
+export async function signed(path){const {data,error}=await bucket().createSignedUrl(path,3600);if(error)throw error;return data.signedUrl;}
+export async function copy(text){if(navigator.clipboard?.writeText){try{await navigator.clipboard.writeText(text);return}catch{}}const el=document.createElement('textarea');el.value=text;el.style.position='fixed';el.style.opacity='0';document.body.append(el);el.select();const ok=document.execCommand('copy');el.remove();if(!ok)throw Error('No se pudo copiar el texto.');}
+export async function jpeg(a){const url=a.file?URL.createObjectURL(a.file):await signed(a.path);let media;try{media=document.createElement(video(a)?'video':'img');media.crossOrigin='anonymous';if(video(a)){media.muted=true;media.playsInline=true;media.preload='auto';}await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('No se pudo leer la pieza. Prueba con una imagen JPG o video MP4.')),15000);const done=()=>{clearTimeout(timer);resolve()};media.onerror=()=>{clearTimeout(timer);reject(Error('El formato no se puede leer en este navegador.'))};if(video(a))media.onloadeddata=done;else media.onload=done;media.src=url;});const w=media.videoWidth||media.naturalWidth,h=media.videoHeight||media.naturalHeight;if(!w||!h)throw Error('No se pudo obtener la imagen.');const scale=Math.min(1,1024/Math.max(w,h));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale));const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(media,0,0,canvas.width,canvas.height);return canvas.toDataURL('image/jpeg',.84).split(',')[1];}finally{if(media&&video(a)){media.pause();media.removeAttribute('src');media.load();}if(a.file)URL.revokeObjectURL(url);}}
+export function downloadFile(file){const url=URL.createObjectURL(file);const a=document.createElement('a');a.href=url;a.download=file.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
